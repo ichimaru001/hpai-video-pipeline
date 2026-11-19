@@ -1,0 +1,40 @@
+# =============================================================================
+# HPAI Video Pipeline Git Ignore Rules
+# =============================================================================
+
+# Compiled Binaries & Object Files
+bin/
+obj/
+*.o
+*.so
+*.a
+*.exe
+*.out
+*.app
+
+# Slurm & Execution Logs
+logs/
+*.err
+*.log
+
+# Video & Large Media Files (Do not commit video files to Git)
+*.mp4
+*.avi
+*.mkv
+*.mov
+sample_traffic_frame.png
+
+# Python Bytecode & Caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Editors & OS Metadata
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
