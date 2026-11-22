@@ -22,6 +22,8 @@ logs/
 *.avi
 *.mkv
 *.mov
+*.part
+*.ytdl
 sample_traffic_frame.png
 
 # Python Bytecode & Caches

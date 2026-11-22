@@ -91,7 +91,11 @@ int main(int argc, char* argv[]) {
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--mode" && i + 1 < argc) mode = argv[++i];
-        else if (arg == "--frames" && i + 1 < argc) total_frames = std::stoi(argv[++i]);
+        else if (arg == "--frames" && i + 1 < argc) {
+            std::string f_val = argv[++i];
+            if (f_val == "all" || f_val == "0") total_frames = 0;
+            else total_frames = std::stoi(f_val);
+        }
         else if (arg == "--batch" && i + 1 < argc) batch_size = std::stoi(argv[++i]);
         else if (arg == "--cameras" && i + 1 < argc) total_cameras = std::stoi(argv[++i]);
         else if (arg == "--video" && i + 1 < argc) video_path = argv[++i];
@@ -100,13 +104,24 @@ int main(int argc, char* argv[]) {
             if (mpi.is_root()) {
                 std::cout << "Usage: " << argv[0] << " [options]\n"
                           << "  --mode <baseline|hpc|compare>   Execution mode (default: compare)\n"
-                          << "  --frames <N>                    Total frames to process (default: 128)\n"
+                          << "  --frames <N|all>                Total frames to process (default: 128, 'all' for full video)\n"
                           << "  --batch <B>                     Batch size per step (default: 16)\n"
                           << "  --cameras <K>                   Simulated traffic cameras (default: 4)\n"
                           << "  --video <path>                  Optional path to MP4 video (OpenCV)\n"
                           << "  --threads <T>                   OpenMP CPU threads (default: max cores)\n";
             }
             return 0;
+        }
+    }
+
+    // If user specified --frames all or 0 with a video, automatically detect total video length
+    if (!video_path.empty() && total_frames <= 0) {
+        auto probe = create_video_source(0, 1, video_path);
+        int detected = probe->get_total_frames();
+        if (detected > 0) {
+            total_frames = detected;
+        } else {
+            total_frames = 1000;
         }
     }
 

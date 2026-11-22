@@ -10,9 +10,18 @@ NVCC     ?= nvcc
 CXXFLAGS ?= -O3 -std=c++17 -Wall -Wextra -fopenmp -Iinclude
 NVCCFLAGS ?= -O3 -std=c++17 -arch=sm_70 -Iinclude --compiler-options '-fPIC -fopenmp'
 
-# Detect compiler toolchains
+# Detect compiler toolchains & libraries
 HAS_NVCC   := $(shell which $(NVCC) 2>/dev/null)
 HAS_MPICXX := $(shell which $(MPICXX) 2>/dev/null)
+HAS_OPENCV := $(shell pkg-config --exists opencv4 2>/dev/null && echo 1)
+
+ifeq ($(HAS_OPENCV),1)
+CV_CFLAGS := -DUSE_OPENCV $(shell pkg-config --cflags opencv4)
+CV_LIBS   := $(shell pkg-config --libs opencv4)
+CXXFLAGS  += $(CV_CFLAGS)
+else
+CV_LIBS   :=
+endif
 
 BIN_DIR := bin
 OBJ_DIR := obj
@@ -51,12 +60,12 @@ baseline: $(BIN_DIR) $(OBJ_DIR)
 		src/openmp_preprocessor.cpp \
 		src/mpi_pipeline.cpp \
 		-x c++ src/cuda_inference.cu -x none \
-		src/main.cpp
+		src/main.cpp $(CV_LIBS)
 
 # Target: Full Accelerated Supercomputing Pipeline
 pipeline: $(BIN_DIR) $(OBJ_DIR) $(OBJS_CPP) $(OBJS_CU)
 	@echo ">>> Linking Full Supercomputing Executable with $(MPICXX)..."
-	$(MPICXX) -fopenmp -o $(TARGET) $(OBJS_CPP) $(OBJS_CU) -lcudart -L/usr/local/cuda/lib64
+	$(MPICXX) -fopenmp -o $(TARGET) $(OBJS_CPP) $(OBJS_CU) $(CV_LIBS) -lcudart -L/usr/local/cuda/lib64
 
 $(OBJ_DIR)/%.o: src/%.cpp | $(OBJ_DIR)
 	@echo "  [CXX] $<"
