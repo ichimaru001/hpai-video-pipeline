@@ -8,7 +8,7 @@ MPICXX   ?= mpicxx
 NVCC     ?= nvcc
 
 CXXFLAGS ?= -O3 -std=c++17 -Wall -Wextra -fopenmp -Iinclude
-NVCCFLAGS ?= -O3 -std=c++17 -arch=sm_70 -Iinclude --compiler-options '-fPIC -fopenmp'
+NVCCFLAGS ?= -O3 -std=c++14 -arch=sm_70 -Iinclude --compiler-options '-fPIC -fopenmp'
 
 # Detect compiler toolchains & libraries
 HAS_NVCC   := $(shell which $(NVCC) 2>/dev/null)

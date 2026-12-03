@@ -52,12 +52,18 @@ hpai-video-pipeline/
 │
 ├── telemetry/                   # Cluster Telemetry & Monitoring Daemon
 │   ├── cluster_daemon.py        # Real-time ANSI dashboard & CSV logger (NVML + /proc)
-│   └── plot_benchmarks.py       # Performance graph plotter (Speedup, SM %, VRAM, Power)
+│   ├── plot_benchmarks.py       # Performance graph plotter (Speedup, SM %, VRAM, Power)
+│   └── plot_trend.py            # Multi-duration scaling trend plotter (2-5 min chunks)
 │
 ├── scripts/                     # Local Runner & Verification Scripts
 │   ├── run_local.sh             # One-click execution on Linux / WSL2
 │   ├── run_cpu_baseline.sh      # Standalone sequential CPU benchmark
+│   ├── run_chunk_trend.sh       # Automated 2, 3, 4, and 5-minute scaling benchmark
 │   └── verify_correctness.sh    # Mathematical accuracy audit (|GPU - CPU| <= 1e-4)
+│
+├── results/                     # Archived Empirical Benchmarks & Trend Logs
+│   ├── archive_62500_frames_22min/ # 62,500-frame baseline vs OpenMP archive
+│   └── chunk_trend/             # 2-5 min native RTX 5080 CUDA scaling logs & chart
 │
 └── slurm/                       # Slurm Workload Manager Batch Scripts
     ├── job_single_gpu.slurm     # Single-node multi-threaded Slurm job
@@ -118,7 +124,7 @@ This will:
 
 Options:
   --mode <baseline|hpc|compare>   Execution mode (default: compare)
-  --frames <N>                    Total frames to process (default: 128)
+  --frames <N|all>                Total frames to process (default: 128, 'all' for full clip)
   --batch <B>                     Batch size per step (default: 16)
   --cameras <K>                   Simulated traffic camera feeds (default: 4)
   --video <path>                  Optional path to real MP4 video (OpenCV)
@@ -149,67 +155,43 @@ tail -f logs/slurm_multi_*.out
 
 ---
 
-## 5. Empirical Benchmark Results (62,500 Real-Video Frames)
+## 5. Empirical Benchmark Results
 
-A rigorous 62,500-frame head-to-head empirical evaluation was conducted using a real Full HD ($1920 \times 1080$) urban traffic surveillance video stream (`cam1.mp4`). The single-core CPU execution ran for over 22 minutes to provide an authentic, sustained thermal and algorithmic baseline against the full-stack HPC pipeline.
+### **A. Latest Native RTX 5080 CUDA Scaling Trend (2–5 Minute Video Chunks)**
 
-```text
-=======================================================================
-     HIGH PERFORMANCE ARCHITECTURE & INFRASTRUCTURE (PAEI262302)       
-     Smart City Traffic Analytics: Accelerated HPC vs. Baseline        
-=======================================================================
+Compiled with `nvcc 11.5` (`-std=c++14 -arch=sm_70` PTX JIT onto **NVIDIA GeForce RTX 5080 Laptop GPU**, 24 active OpenMP threads), the pipeline was benchmarked across stream-copied `1920x1080 @ 59.94 FPS` clips (`cam1_2min.mp4` through `cam1_5min.mp4`) using `--batch 32` (`./scripts/run_chunk_trend.sh`):
 
-[1/2] RUNNING WITHOUT HPC (Sequential Single-Core CPU Baseline)...
-      -> Frames Processed : 62,500 frames
-      -> Total Wall Time  : 1352.14 s (22 min 32 s)
-      -> Throughput       : 46.22 FPS (4.01 GFLOP/s)
+| Video Chunk | Frames | 1-Core CPU Time | RTX 5080 CUDA Time | CPU FPS | GPU FPS | Speedup |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **2 min** | 7,193 | `145.77 s` | **`47.50 s`** | 49.35 FPS | **151.42 FPS** | **3.07x** |
+| **3 min** | 10,790 | `227.15 s` | **`78.53 s`** | 47.50 FPS | **137.39 FPS** | **2.89x** |
+| **4 min** | 14,386 | `302.10 s` | **`107.53 s`** | 47.62 FPS | **133.79 FPS** | **2.81x** |
+| **5 min** | 17,983 | `376.96 s` | **`132.48 s`** | 47.71 FPS | **135.74 FPS** | **2.85x** |
 
-[2/2] RUNNING WITH HPC (OpenMP + CUDA Shared-Memory + Open MPI)...
-      -> Frames Processed : 62,500 frames
-      -> Total Wall Time  : 316.16 s (5 min 16 s)
-      -> Throughput       : 197.69 FPS (17.14 GFLOP/s)
-      -> MPI Aggregation  : Multi-stream aggregation across 4 camera feeds.
+* **Live Real-Time Barrier (`60 FPS`):** Single-core CPU (`47.5–49.3 FPS`) falls behind `60 FPS` highway camera feeds, whereas native RTX 5080 CUDA + OpenMP sustains **133.8–151.4 FPS** (`2.2–2.5x` faster than real time).
+* **Live Presentation Readiness:** The 2-minute clip completes GPU execution in **47.50 s** (`0.00e+00` delta).
+* **Verified Hardware Bursts (`cluster_telemetry.png`):** Telemetry captures **4 distinct RTX 5080 GPU bursts** hitting **30–35% SM load**, **`57 °C`** thermal peaks, **`~66–78 W`** dynamic board power (vs. `~11 W` idle), and clean VRAM plateaus (`~2.25–2.38 GB`).
 
-=======================================================================
-                       HEAD-TO-HEAD BENCHMARK RESULTS                  
-=======================================================================
- Metric                      Without HPC (Baseline)  With HPC (Accelerated)
------------------------------------------------------------------------
- Workload Stream             cam1.mp4 (1080p RGB)    cam1.mp4 (1080p RGB)  
- Architecture                1x CPU Core (Seq)       OpenMP + CUDA + MPI   
- Concurrency Model           Single-thread Scalar    Multi-core SIMD + GPU 
- Batch Size                  32                      32                    
- Total Frames Processed      62,500                  62,500                
- Total Wall Time             1352.14 s (22m 32s)     316.16 s (5m 16s)     
- Processing Throughput       46.22 FPS               197.69 FPS            
- Compute Throughput          4.01 GFLOP/s            17.14 GFLOP/s         
------------------------------------------------------------------------
- >>> OVERALL SPEEDUP FACTOR   : 4.28x FASTER (1352.14s vs. 316.16s)
- >>> CORRECTNESS VERIFICATION : [PASSED] (Delta <= 1e-4)
- >>> MAX NUMERICAL DELTA      : 0.000e+00 (Bit-accurate identity)
-=======================================================================
-```
+![Duration Scaling Trend](results/chunk_trend/duration_trend.png)
+![Latest Cluster Telemetry](cluster_telemetry.png)
+![Latest 5-Min Speedup](benchmark_speedup.png)
 
-### Performance & Telemetry Visualizations
+---
 
-#### 1. End-to-End Latency & Throughput Speedup
-![Benchmark Speedup](benchmark_speedup.png)
+### **B. Archived Sustained Benchmark (62,500 Real-Video Frames, Pre-`nvcc` OpenMP Study)**
 
-* **Wall-Clock Latency Reduction:** Processing time dropped from **1,352.14 seconds (~22.5 minutes)** down to **316.16 seconds (~5.3 minutes)**.
-* **Throughput Scaling:** Pipeline throughput scaled from **46.22 FPS** to **197.69 FPS** ($4.28\times$ acceleration), comfortably superseding real-time multi-camera streaming requirements ($>30$ FPS per camera).
-* **Numerical Verification:** Zero drift ($\Delta = 0.00\text{e}+00$) confirmed strict mathematical adherence across double-precision CPU and GPU shared-memory implementations.
+Prior to installing `nvcc` in WSL2, a sustained **62,500-frame** evaluation (`17m 23s` of `cam1.mp4`; `777.60 GB` decoded RGB; `10.84 TFLOPs` compare total) was executed in `Host CPU (Emulated CUDA)` mode (`results/archive_62500_frames_22min/`):
 
-#### 2. Real-Time Hardware Telemetry & Microarchitecture Saturation
-![Cluster Telemetry](cluster_telemetry.png)
-
-* **GPU SM Occupancy & Memory Saturation:** Demonstrates sustained CUDA Streaming Multiprocessor utilization, efficient coalesced memory transactions, and stable VRAM footprint across continuous batch execution.
-* **Thermal & Power Profile:** Microarchitectural monitoring captures active wattage and junction temperatures, confirming thermal equilibrium and operational stability without throttling.
+* **Without HPC (1x CPU Core):** `1,352.14 s` (`22 min 32 s`) | `46.22 FPS` | `4.01 GFLOP/s`
+* **With HPC (24-Thread OpenMP + Emulated CUDA):** `316.16 s` (`5 min 16 s`) | `197.69 FPS` | `17.14 GFLOP/s` (**4.28x speedup**, `0.00e+00` delta)
+* **Telemetry Finding:** Host CPU utilization tripled from `~5%` to `~15%` while GPU SM load remained `0%`, diagnosing the missing `nvcc` compiler and motivating the native RTX 5080 CUDA benchmark suite above.
 
 ---
 
 ## 6. Telemetry & Reporting Deliverables
 
-* **`benchmark_summary.csv`:** Quantitative scorecard recording exact execution latency, FPS, GFLOP/s, speedup, and validation status for all evaluated modes.
-* **`telemetry_log.csv`:** High-frequency time-series telemetry (over 3,000 empirical samples at 0.5s intervals) logging CPU %, GPU SM %, VRAM allocation, PCIe RX/TX rates, power draw (Watts), and GPU junction thermals.
-* **`benchmark_speedup.png`:** High-resolution comparison bar chart visualizing latency reduction and throughput acceleration.
-* **`cluster_telemetry.png`:** Multi-panel microarchitectural telemetry graph displaying resource utilization over the entire 22-minute execution.
+* **`benchmark_summary.csv` & `results/chunk_trend/trend_summary.csv`:** Structured CSV scorecards recording wall time, FPS, GFLOP/s, speedup ratio, and validation status.
+* **`telemetry_log.csv`:** High-frequency time-series telemetry (0.5 s intervals) logging CPU %, GPU SM %, VRAM allocation, temperature (°C), and power draw (Watts).
+* **`results/chunk_trend/duration_trend.png`:** Execution duration scaling & FPS stability across `2–5 min` video lengths.
+* **`benchmark_speedup.png`:** Bar charts comparing end-to-end latency and throughput.
+* **`cluster_telemetry.png`:** Multi-panel microarchitectural telemetry graph demonstrating real RTX 5080 GPU bursts, thermal profile, power envelope, and VRAM stability.

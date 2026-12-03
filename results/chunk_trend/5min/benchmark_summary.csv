@@ -1,0 +1,3 @@
+Mode,Frames,BatchSize,TotalTimeSec,FPS,GFLOPS,Speedup,NumericalDelta,Passed
+Without_HPC,17983,32,376.958,47.7056,4.13628,1.00,0,1
+With_HPC,17983,32,132.48,135.741,11.7693,2.84539,0,1
